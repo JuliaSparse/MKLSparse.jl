@@ -24,9 +24,9 @@ SimpleOrSpecialOrAdjMat{T, M} = Union{M,
                                       AdjOrTranspMat{T, <:SpecialMat{T,<:M}},
                                       SpecialMat{T,<:AdjOrTranspMat{T,<:M}}}
 
-const SpecialMatrices = (LowerTriangular, UpperTriangular,
-                   UnitLowerTriangular, UnitUpperTriangular,
-                   Symmetric, Hermitian)
+const TriangularMatrices = (LowerTriangular, UpperTriangular,
+                            UnitLowerTriangular, UnitUpperTriangular)
+const SpecialMatrices = (TriangularMatrices..., Symmetric, Hermitian)
 
 # unwraps matrix A from Adjoint/Transpose transform
 unwrap_trans(A::AbstractMatrix) = A
@@ -157,6 +157,10 @@ function LinearAlgebra.ldiv!(C::StridedMatrix{T}, A::SimpleOrSpecialOrAdjMat{T, 
     trsm!(transA, alpha, unwrapA, descrA, B, C)
 end
 
+# for triangular matrices, stdlib uses the in-place 2-arg lmul!() since v1.13
+(*)(A::SimpleOrSpecialOrAdjMat{T, S}, B::StridedMatrix{T}) where {T <: BlasFloat, S <: SparseMat{T}} =
+    mul!(Matrix{T}(undef, size(A, 1), size(B, 2)), A, B)
+
 (*)(A::StridedMatrix{T}, B::SimpleOrSpecialOrAdjMat{T, S}) where {T <: BlasFloat, S <: SparseMat{T}} =
     mul!(Matrix{T}(undef, size(A, 1), size(B, 2)), A, B)
 
@@ -258,7 +262,10 @@ function (\)(A::Union{S, AdjOrTranspMat{T, S}}, B::StridedMatrix{T}) where {T <:
     return ldiv!(C, A, B)
 end
 
-for mat in SpecialMatrices
+end # if VERSION < v"1.11"
+
+# for triangular matrices, stdlib uses the in-place 2-arg ldiv!() since v1.12
+for mat in (VERSION < v"1.11" ? SpecialMatrices : TriangularMatrices)
 
 @eval function (\)(A::Union{$mat{T, S}, AdjOrTranspMat{T, $mat{T, S}}, $mat{T, <:AdjOrTranspMat{T, S}}},
                    x::StridedVector{T}
@@ -274,8 +281,6 @@ end
     m, n = size(B)
     C = Matrix{T}(undef, m, n)
     return ldiv!(C, A, B)
-end
-
 end
 
 end
