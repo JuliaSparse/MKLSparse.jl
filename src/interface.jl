@@ -264,7 +264,7 @@ end
 
 end # if VERSION < v"1.11"
 
-# for triangular matrices, stdlib uses the in-place 2-arg ldiv!() since v1.12
+# for triangular matrices, stdlib uses the in-place 2-arg ldiv!() since v1.12.7
 for mat in (VERSION < v"1.11" ? SpecialMatrices : TriangularMatrices)
 
 @eval function (\)(A::Union{$mat{T, S}, AdjOrTranspMat{T, $mat{T, S}}, $mat{T, <:AdjOrTranspMat{T, S}}},
