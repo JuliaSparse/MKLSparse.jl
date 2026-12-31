@@ -157,25 +157,6 @@ function LinearAlgebra.ldiv!(C::StridedMatrix{T}, A::SimpleOrSpecialOrAdjMat{T, 
     trsm!(transA, alpha, unwrapA, descrA, B, C)
 end
 
-if VERSION < v"1.10"
-# stdlib v1.9 does not provide these methods
-
-(*)(A::SimpleOrSpecialOrAdjMat{T, S}, x::StridedVector{T}) where {T <: BlasFloat, S <: SparseMat{T}} =
-    mul!(Vector{T}(undef, size(A, 1)), A, x)
-
-(*)(A::SimpleOrSpecialOrAdjMat{T, S}, B::StridedMatrix{T}) where {T <: BlasFloat, S <: SparseMat{T}} =
-    mul!(Matrix{T}(undef, size(A, 1), size(B, 2)), A, B)
-
-# xᵀ * B = (Bᵀ * x)ᵀ
-(*)(x::Transpose{T, <:StridedVector{T}}, B::SimpleOrSpecialMat{T, S}) where {T <: BlasFloat, S <: SparseMat{T}} =
-    transpose(mul!(similar(x, size(B, 2)), transpose(B), parent(x)))
-
-# xᴴ * B = (Bᴴ * x)ᴴ
-(*)(x::Adjoint{T, <:StridedVector{T}}, B::SimpleOrSpecialMat{T, S}) where {T <: BlasFloat, S <: SparseMat{T}} =
-    adjoint(mul!(similar(x, size(B, 2)), adjoint(B), parent(x)))
-
-end # if VERSION < v"1.10"
-
 (*)(A::StridedMatrix{T}, B::SimpleOrSpecialOrAdjMat{T, S}) where {T <: BlasFloat, S <: SparseMat{T}} =
     mul!(Matrix{T}(undef, size(A, 1), size(B, 2)), A, B)
 
