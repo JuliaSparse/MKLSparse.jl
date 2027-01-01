@@ -422,6 +422,20 @@ end
 
 # sparse := sparse * sparse for generic matrices
 @testset "$SPMT{$T}: C := A * B and mul!(C, A, B)" begin
+    @testset "sorted indices (#61)" begin
+        A = T[1 0 2; 0 3 4; 2 4 0]
+        spA = convert(SPMT, SparseMatrixCSC{T, IT}(A))
+        C = SparseMatrixCSC{T, IT}(A * A)
+        spC = convert(SPMT, C)
+        @test @blas(spA * spA) == spC
+        @test @blas(MKLSparse.spmm('N', spA, spA)) == spC
+        dest = copy(spC)
+        fill!(nonzeros(dest), 0)
+        @test @blas(mul!(dest, spA, spA)) == spC
+        tri = SPMT <: SparseMatrixCSC ? tril : triu
+        @test @blas(MKLSparse.syrk('N', spA)) == convert(SPMT, tri(C))
+    end
+
     @testset "empty result" begin
         A = convert(SPMT, sparse(IT[1], IT[2], ones(T, 1), 2, 2))
         B = A * A
@@ -443,10 +457,7 @@ end
         C = convert(Matrix, spC)
         D = convert(Matrix, spD)
         E = convert(Matrix, spE)
-        # sparse result of the spA*spB
-        # cannot convert dense into sparse since it generates sorted rowvals,
-        # while MKLSparse generates non-sorted rowvals
-        # keep the sparsity pattern, but randomize the nzvalues
+        # Keep the sparsity pattern, but randomize the stored values.
         spAB = convert(SPMT{T,IT}, spA * spB)
         nonzeros(spAB) .= randn(T, nnz(spAB))
         sptAC = convert(SPMT{T,IT}, transpose(spA) * spC)
@@ -733,10 +744,7 @@ end
         A = convert(Matrix, spA)
         B = convert(Matrix, spB)
 
-        # sparse result of the spA*spB
-        # cannot convert dense into sparse since it generates sorted rowvals,
-        # while MKLSparse generates non-sorted rowvals
-        # keep the sparsity pattern, but randomize the nzvalues
+        # Keep the sparsity pattern, but randomize the stored values.
         spAB = convert(SPMT{T,IT}, spA * spB)
         nonzeros(spAB) .= randn(T, nnz(spAB))
         sptAB = convert(SPMT{T,IT}, transpose(spA) * spB)
