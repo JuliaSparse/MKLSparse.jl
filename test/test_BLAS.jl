@@ -263,6 +263,26 @@ end
     end
 end
 
+@testset "$SPMT{$T,$IT} multiplication with empty matrices" begin
+    α, β = denserandn(T, 2)
+    for (m, n) in ((3, 0), (0, 3), (0, 0)), trans in (identity, transpose, adjoint)
+        spA = convert(SPMT{T, IT}, spzeros(T, IT, m, n))
+        A = trans(zeros(T, m, n))
+        for sz in ((), (2,))
+            x = denserandn(T, size(A, 2), sz...)
+            y = denserandn(T, size(A, 1), sz...)
+            @test mul!(copy(y), trans(spA), x, α, β) ≈ β * y
+            # `β = 0` should overwrite `NaN`s
+            @test iszero(mul!(fill(T(NaN), size(y)), trans(spA), x))
+        end
+        if !isCOO
+            spB = convert(SPMT{T, IT}, spzeros(T, IT, size(A, 2), 2))
+            C = denserandn(T, size(A, 1), 2)
+            @test mul!(copy(C), trans(spA), spB, α, β) ≈ β * C
+        end
+    end
+end
+
 @testset "$trans(Vector{$T}) * $SPMT{$T,$IT}" for trans in (transpose, adjoint)
     for _ in 1:ntries
         m, n = rand(10:50, 2)

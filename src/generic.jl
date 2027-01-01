@@ -24,12 +24,19 @@ end
     return body
 end
 
+# C := beta * C, the result of the multiplications by an empty sparse matrix.
+# It has to be handled separately because MKL does not support creating
+# a sparse matrix handle if one of the dimensions is zero.
+scale!(C::StridedVecOrMat{T}, beta::T) where T =
+    iszero(beta) ? fill!(C, beta) : rmul!(C, beta)
+
 # y := alpha * op(A) * x + beta * y
 function mv!(transA::Char, alpha::T, A::AbstractSparseMatrix{T}, descr::matrix_descr,
              x::StridedVector{T}, beta::T, y::StridedVector{T}
 ) where T
     check_trans(transA)
     check_mat_op_sizes(y, A, transA, x, 'N')
+    isempty(A) && return scale!(y, beta)
     hA = MKLSparseMatrix(A)
     res = mkl_call(Val{:mkl_sparse_T_mvI}(), typeof(A),
              transA, alpha, hA, descr, x, beta, y)
@@ -45,6 +52,7 @@ function mm!(transA::Char, alpha::T, A::AbstractSparseMatrix{T}, descr::matrix_d
 ) where T
     check_trans(transA)
     check_mat_op_sizes(C, A, transA, B, 'N'; dense_layout)
+    isempty(A) && return scale!(C, beta)
     columns = size(C, dense_layout == SPARSE_LAYOUT_COLUMN_MAJOR ? 2 : 1)
     ldB = stride(B, 2)
     ldC = stride(C, 2)
@@ -190,6 +198,7 @@ function sp2md!(transA::Char, alpha::T, A::S, descrA::matrix_descr,
     check_trans(transA)
     check_trans(transB)
     check_mat_op_sizes(C, A, transA, B, transB)
+    (isempty(A) || isempty(B)) && return scale!(C, beta)
     ldC = stride(C, 2)
     hA = MKLSparseMatrix(A)
     hB = MKLSparseMatrix(B)
