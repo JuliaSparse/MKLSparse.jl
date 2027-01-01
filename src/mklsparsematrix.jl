@@ -137,10 +137,19 @@ lazypermutedims(descr::matrix_descr) = matrix_descr(
 
 A wrapper around the handle of a MKLSparse matrix
 created from the Julia sparse matrix of type `S`.
+
+MKL does not copy the arrays of the Julia matrix, the handle only points to them.
+So `parent` keeps a reference to the Julia matrix: `@ccall` protects its
+`MKLSparseMatrix` arguments from the garbage collection, hence also these arrays.
+`parent` is `nothing` if the arrays were allocated by MKL.
 """
 struct MKLSparseMatrix{S <: AbstractSparseMatrix}
     handle::sparse_matrix_t
+    parent::Union{S, Nothing}
 end
+
+MKLSparseMatrix{S}(handle::sparse_matrix_t) where {S <: AbstractSparseMatrix} =
+    MKLSparseMatrix{S}(handle, nothing)
 
 Base.unsafe_convert(::Type{sparse_matrix_t}, A::MKLSparseMatrix) = A.handle
 
@@ -152,7 +161,7 @@ function MKLSparseMatrix(A::SparseMatrixCOO; index_base = SPARSE_INDEX_BASE_ONE)
                    ref, index_base, A.m, A.n, nnz(A), A.rows, A.cols, A.vals,
                    log=Val{false}())
     check_status(res)
-    return MKLSparseMatrix{typeof(A)}(ref[])
+    return MKLSparseMatrix{typeof(A)}(ref[], A)
 end
 
 function MKLSparseMatrix(A::SparseMatrixCSR; index_base = SPARSE_INDEX_BASE_ONE)
@@ -161,7 +170,7 @@ function MKLSparseMatrix(A::SparseMatrixCSR; index_base = SPARSE_INDEX_BASE_ONE)
                    ref, index_base, A.m, A.n, A.rowptr, pointer(A.rowptr, 2), A.colval, A.nzval,
                    log=Val{false}())
     check_status(res)
-    return MKLSparseMatrix{typeof(A)}(ref[])
+    return MKLSparseMatrix{typeof(A)}(ref[], A)
 end
 
 function MKLSparseMatrix(A::SparseMatrixCSC; index_base = SPARSE_INDEX_BASE_ONE)
@@ -171,12 +180,12 @@ function MKLSparseMatrix(A::SparseMatrixCSC; index_base = SPARSE_INDEX_BASE_ONE)
                    ref, index_base, A.m, A.n, A.colptr, pointer(A.colptr, 2), A.rowval, A.nzval,
                    log=Val{false}())
     check_status(res)
-    return MKLSparseMatrix{typeof(A)}(ref[])
+    return MKLSparseMatrix{typeof(A)}(ref[], A)
 end
 
 function destroy(A::MKLSparseMatrix{S}) where S
     if A.handle != C_NULL
-        res = mkl_call(Val{:mkl_sparse_destroyI}(), S, A.handle, log=Val{false}())
+        res = mkl_call(Val{:mkl_sparse_destroyI}(), S, A, log=Val{false}())
         check_status(res)
         return res
     else

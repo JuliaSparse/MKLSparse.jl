@@ -243,6 +243,23 @@ end
     MKLSparse.destroy(mklA)
 end
 
+@testset "MKLSparse handle of $SPMT{$T, $IT} protects the matrix from GC" begin
+    # function barriers, so that the handle is the only reference to the matrix
+    @noinline function create_handle(collected)
+        spA = sparserandn(SPMT{T, IT}, 10, 10, 0.5)
+        finalizer(_ -> (collected[] = true), nonzeros(spA))
+        return MKLSparse.MKLSparseMatrix(spA)
+    end
+    @noinline function collected_before_destroy(collected)
+        mklA = create_handle(collected)
+        GC.gc()
+        res = collected[]
+        MKLSparse.destroy(mklA)
+        return res
+    end
+    @test !collected_before_destroy(Ref(false))
+end
+
 @testset "$SPMT{$T,$IT} * Vector{$T}" begin
     for _ in 1:ntries
         m, n = rand(10:50, 2)
