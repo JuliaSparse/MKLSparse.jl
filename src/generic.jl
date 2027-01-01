@@ -56,6 +56,17 @@ function mm!(transA::Char, alpha::T, A::AbstractSparseMatrix{T}, descr::matrix_d
     return C
 end
 
+# MKL can return unsorted indices. SparseMatrixCSC requires sorted rows in
+# each column, and copy! needs the values in the destination's index order.
+function _with_ordered_product(f, hC::MKLSparseMatrix{S}) where S
+    try
+        check_status(mkl_call(Val(:mkl_sparse_orderI), S, hC; log=Val(false)))
+        return f(hC)
+    finally
+        destroy(hC)
+    end
+end
+
 # C := op(A) * B, where C is sparse
 function spmm(transA::Char, A::S, B::S) where {S <: AbstractSparseMatrix}
     check_trans(transA)
@@ -69,10 +80,9 @@ function spmm(transA::Char, A::S, B::S) where {S <: AbstractSparseMatrix}
     destroy(hB)
     check_status(res)
     # NOTE: we are guessing what is the storage format of C
-    hC = MKLSparseMatrix{S}(Cout[])
-    C = convert(S, hC)
-    destroy(hC)
-    return C
+    return _with_ordered_product(MKLSparseMatrix{S}(Cout[])) do hC
+        return convert(S, hC)
+    end
 end
 
 # C := op(A) * B, where C is dense
@@ -110,10 +120,9 @@ function sp2m(transA::Char, A::S, descrA::matrix_descr,
     destroy(hB)
     check_status(res)
     # NOTE: we are guessing what is the storage format of C
-    hC = MKLSparseMatrix{S}(Cout[])
-    C = convert(S, hC)
-    destroy(hC)
-    return C
+    return _with_ordered_product(MKLSparseMatrix{S}(Cout[])) do hC
+        return convert(S, hC)
+    end
 end
 
 # C := opA(A) * opB(B), where C is sparse, in-place version
@@ -174,9 +183,9 @@ function sp2m!(transA::Char, A::S, descrA::matrix_descr,
     #destroy(hC)
     check_status(res)
     if hCopy_ref[] != C_NULL
-        hCopy = MKLSparseMatrix{S}(hCopy_ref[])
-        copy!(C, hCopy; check_nzpattern)
-        destroy(hCopy)
+        _with_ordered_product(MKLSparseMatrix{S}(hCopy_ref[])) do hCopy
+            copy!(C, hCopy; check_nzpattern)
+        end
     end
     return C
 end
@@ -216,10 +225,9 @@ function syrk(transA::Char, A::SparseMatrixCSR; copytri::Bool = false)
     destroy(hA)
     check_status(res)
     # NOTE: we are guessing what is the storage format of C
-    hC = MKLSparseMatrix{typeof(A)}(Cout[])
-    C = convert(typeof(A), hC)
-    destroy(hC)
-    return C
+    return _with_ordered_product(MKLSparseMatrix{typeof(A)}(Cout[])) do hC
+        return convert(typeof(A), hC)
+    end
 end
 
 # CSC is not supported by SparseMKL directly, so treat A as Aᵀ in CSR format
